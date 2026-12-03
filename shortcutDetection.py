@@ -91,6 +91,11 @@ shortcuts = {
     "//rationals": "ℚ",
     "//reals": "ℝ",
     "//complex": "ℂ",
+    # Single-letter forms, matching //Z
+    "//N": "ℕ",
+    "//Q": "ℚ",
+    "//R": "ℝ",
+    "//C": "ℂ",
 
     # Logic
     "//forall": "∀",
@@ -217,7 +222,7 @@ def getSymbol(key):
     return shortcuts[key]
 
 
-def findShortcut(text, otherShortcuts=(), allowAmbiguous=False):
+def findShortcut(text, otherShortcuts=(), allowAmbiguous=False, skip=None):
     names = tuple(shortcuts) + tuple(otherShortcuts)
     matches = []
     for shortcut in shortcuts:
@@ -228,6 +233,8 @@ def findShortcut(text, otherShortcuts=(), allowAmbiguous=False):
 
     matches.sort(key=lambda match: (match[0], -len(match[1])))
     for start, shortcut in matches:
+        if skip is not None and skip(text, start):
+            continue
         typedTail = text[start:]
         if not allowAmbiguous and any(
             len(candidate) > len(typedTail) and candidate.startswith(typedTail)
