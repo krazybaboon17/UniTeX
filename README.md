@@ -79,74 +79,64 @@ This approach works especially well for fast math typing in text fields and edit
 
 ## Installation
 
-### Option 1: Install from the repo directly
-
-Clone the repo and install dependencies:
+### Option 1: Install script (macOS / Linux)
 
 ```bash
-git clone https://github.com/krazybaboon17/UniFlow.git
-cd UniFlow
-python3 -m pip install -r requirements.txt
+curl -fsSL https://raw.githubusercontent.com/krazybaboon17/UniTeX/main/install.sh | bash
 ```
 
-Then run:
+This builds UniFlow from this repository's source into its own environment in
+`~/.local/share/uniflow` and links the `uniflow` command into `~/.local/bin`.
+It needs Python 3.8+ and does not use `sudo`. Set `UNIFLOW_REF=v1.1.0` to install a
+specific release, or run `bash install.sh --local` inside a clone to install that copy.
+
+### Option 2: macOS app
+
+Download `UniFlow-macOS.zip` from the [Releases](https://github.com/krazybaboon17/UniTeX/releases)
+page, check it with `shasum -a 256 -c UniFlow-macOS.zip.sha256`, unzip it and open
+`UniFlow.app`. It runs in the menu bar (∫). Because the app has its own identity,
+macOS's keyboard permissions apply to UniFlow only, not to every Python script.
+
+To build it yourself: `pip install -r requirements.txt pyinstaller pillow && pyinstaller UniFlowApp.spec`.
+
+### Option 3: From a clone
 
 ```bash
-python3 runner.py
-```
-
-You will be prompted with:
-
-```text
-Enter 0 for Settings, Enter 1 for Start:
-```
-
-Choose:
-
-- `1` to start UniFlow
-- `0` to open the settings menu and add custom shortcuts
-
-### Option 2: Install as a command
-
-From the repo root:
-
-```bash
+git clone https://github.com/krazybaboon17/UniTeX.git
+cd UniTeX
+python3 -m venv .venv && source .venv/bin/activate
 python3 -m pip install -e .
+uniflow            # or: python3 runner.py
 ```
-
-After that, you can run:
-
-```bash
-uniflow
-```
-
-### Option 3: Install script
-
-There is also an install script in the repo:
-
-```bash
-bash install.sh
-```
-
-This copies the installed binary to `/usr/local/bin` and allows it to be run from anywhere.
 
 ## First-time usage
 
-When the app starts:
-
-1. Run `python3 runner.py` or `uniflow`
-2. Press `1` to start
-3. Begin typing a shortcut like `//pi`
-4. When the shortcut is detected, it will be replaced automatically
-5. Press `Esc` to pause or resume the app
-6. Press `Esc` while a template is active to cancel it
-
-Example:
-
 ```text
-Type: //pi
-Result: π
+uniflow                         choose Settings (0) or Start (1)
+uniflow --start                 start right away
+uniflow --settings              add or view custom shortcuts
+uniflow --list [word]           print every shortcut, or those matching a word
+uniflow --install-login-item    start UniFlow automatically when you log in
+uniflow --uninstall-login-item  stop starting it at login
 ```
+
+1. Run `uniflow --start`
+2. Type a shortcut like `//pi` in any text field. It becomes `π`
+3. Type `//?` anywhere to open the full list of shortcuts
+4. Press `Esc` to pause or resume, or to cancel a template
+
+When UniFlow is started without a terminal (the app, or at login), it starts
+straight away instead of showing the Settings/Start prompt. Only one copy runs at a time.
+
+### Menu bar (macOS)
+
+UniFlow shows a **∫** icon in the menu bar with:
+
+- Pause / Resume
+- Show Shortcuts…, Add Shortcut…, Edit Shortcuts File…
+- Show Floating Widget (the small status square in the corner of the screen)
+- Start at Login
+- Quit UniFlow
 
 ## Pausing and resuming
 
@@ -160,15 +150,14 @@ This is useful when you want to type normal text without triggering shortcuts.
 
 ## Adding custom shortcuts
 
-At startup, choose `0` for Settings.
-
-From there, you can add your own shortcut mappings in the form:
+Use **Add Shortcut…** in the menu bar, `uniflow --settings`, or edit the file
+directly. Custom shortcuts always live in:
 
 ```text
-shortcut : value
+~/.uniflow/customShortcuts.txt
 ```
 
-Example:
+one per line, in the form `shortcut : value` (lines starting with `#` are ignored):
 
 ```text
 //dx : dx
@@ -176,7 +165,26 @@ Example:
 //ff : f(x)
 ```
 
-Custom shortcuts are saved and loaded automatically.
+A running UniFlow notices changes to this file and reloads it automatically.
+(Older versions kept a `customShortcuts.txt` in the folder UniFlow was started
+from; its entries are copied over the first time.)
+
+## Settings
+
+Optional preferences go in `~/.uniflow/config.json`:
+
+```json
+{
+  "excluded_apps": ["Terminal", "com.microsoft.VSCode"],
+  "show_widget": true
+}
+```
+
+- `excluded_apps`: apps (by name or bundle identifier) where UniFlow never replaces
+  text, for example terminals and code editors (macOS).
+- `show_widget`: show the floating status square (also toggled from the menu bar).
+
+UniFlow also ignores `//` inside URLs such as `https://pi.example`.
 
 ## Interactive math templates
 
@@ -262,21 +270,31 @@ Examples:
 //cup    -> ∪
 //cap    -> ∩
 //Z      -> ℤ (integers)
-//reals  -> ℝ
-//naturals-> ℕ
-//complex-> ℂ
+//R, //reals    -> ℝ
+//N, //naturals -> ℕ
+//Q, //rationals-> ℚ
+//C, //complex  -> ℂ
 ``` 
 
 ## Requirements and permissions
 
 ### macOS
 
-If global keyboard monitoring or injection does not work, macOS may require permission for:
+UniFlow needs two permissions in **System Settings → Privacy & Security**:
 
-- Accessibility
-- Input Monitoring
+- **Input Monitoring**: to notice shortcuts as you type
+- **Accessibility**: to delete the shortcut and type the symbol
 
-You may need to allow your terminal or Python environment to listen to keyboard input and simulate key presses.
+Grant them to whatever actually runs UniFlow: `UniFlow.app` if you use the app,
+otherwise Python. For Python, the entry macOS checks is usually Homebrew's
+`Python.app` (for example
+`/opt/homebrew/Cellar/python@3.x/.../Frameworks/Python.framework/Versions/3.x/Resources/Python.app`),
+not your terminal or the `python3` command. If you start it at login, the terminal's
+permissions do not apply. If the log says `This process is not trusted!`, remove the
+old entry, start UniFlow again, and approve the prompt macOS shows.
+
+Permissions given to Python apply to every script run with that Python. Use the app
+if you want them limited to UniFlow. After a Python upgrade, macOS may ask again.
 
 ### Windows
 
@@ -303,32 +321,41 @@ Some apps restrict global keyboard input or use custom input systems. UniFlow wo
 
 ### Custom shortcuts are not loading
 
-The app reads from the custom shortcuts file, which is stored in the user home directory or the project directory depending on runtime setup. You can add them through the settings menu, or create/edit the file manually in the expected location.
+Check `~/.uniflow/customShortcuts.txt`: each line must be `//key : value`, with a space
+on both sides of the colon. Run `uniflow --list` to see what UniFlow loaded.
+
+### Where is the log?
+
+When started at login on macOS, output goes to `~/Library/Logs/uniflow.log`.
 
 ## Repo structure
 
-The project contains:
-
-- `runner.py` — main app loop
-- `keyboardInput.py` — keyboard listener and text buffer
-- `shortcutDetection.py` — shortcut matching logic
-- `mathShortcuts.py` — template definitions and expansions
-- `mathTyping.py` — interactive template editor
-- `customShortcuts.txt` — user-defined shortcut mappings
-- `install.sh` — install helper script
-- `setup.py` — package/install metadata
+- `runner.py`: entry point, command-line options and main loop
+- `matching.py`: decides what to do with the typed text (no OS dependencies, unit tested)
+- `keyboardInput.py`: keyboard listener and text buffer
+- `shortcutDetection.py`: built-in shortcuts and custom shortcut file
+- `mathShortcuts.py`: template definitions and expansions
+- `mathTyping.py`: interactive template editor
+- `widget.py`: macOS menu bar icon and floating status widget
+- `ipc.py`: state shared between the main process and the widget
+- `config.py`: settings folder (`~/.uniflow`) and `config.json`
+- `cheatsheet.py`: `--list` and `//?`
+- `loginitem.py`: start at login
+- `frontapp.py`: frontmost-app check for `excluded_apps`
+- `install.sh`: install from source
+- `UniFlowApp.spec` / `UniFlow.spec`: PyInstaller builds (macOS app / single binary)
+- `tests/`: pytest suite, run by GitHub Actions on every push
 
 ## Development notes
 
-This project is intentionally small and focused. It is most useful as a terminal-based productivity tool for writing math quickly.
+```bash
+python3 -m pip install -e . pytest
+python3 -m pytest -q
+```
 
-Potential areas for future improvement include:
-
-- a cleaner desktop UI
-- better app-level settings
-- more discoverability for shortcuts
-- better cross-app compatibility
-- more safety checks for accidental triggers
+Tests use a temporary settings folder (`UNIFLOW_HOME`), never your real `~/.uniflow`.
+Tagging a release (`git tag v1.2.0 && git push --tags`) builds `UniFlow.app` and
+publishes it with a SHA-256 checksum (`.github/workflows/release.yml`).
 
 ## License
 
