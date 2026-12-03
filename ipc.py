@@ -1,18 +1,26 @@
 """
 ipc.py - UniFlow Inter-Process Communication & Session Manager
 Synchronizes state (Pause/Resume, Quit, Process Lifecycle) between
-the background UniFlow runner process and the floating macOS widget overlay.
+the background UniFlow runner process and the widget / menu bar process.
+
+Commands travel as a small JSON file. After writing it, the sender wakes the
+runner with SIGUSR1 (or SIGTERM for "quit"); the runner then reads the file.
+The signal only wakes the runner, so each command is applied exactly once.
 """
 
 import os
-import sys
 import json
 import time
 import signal
+import subprocess
 
-SESSION_DIR = os.path.expanduser("~/.uniflow")
+import config
+
+SESSION_DIR = config.home_dir()
 SESSION_FILE = os.path.join(SESSION_DIR, "session.json")
 COMMAND_FILE = os.path.join(SESSION_DIR, "command.json")
+
+COMMANDS = ("toggle_pause", "pause", "resume", "reload", "quit")
 
 
 def ensure_dir():
@@ -36,6 +44,18 @@ def is_process_alive(pid):
         return False
 
 
+def is_uniflow_process(pid):
+    """Alive and looks like UniFlow (guards against a reused PID)."""
+    if not is_process_alive(pid):
+        return False
+    try:
+        out = subprocess.run(["ps", "-p", str(pid), "-o", "command="],
+                             capture_output=True, text=True, timeout=2).stdout.lower()
+    except Exception:
+        return True  # can't tell (e.g. Windows); assume it is
+    return "runner" in out or "uniflow" in out
+
+
 def kill_process(pid, sig=signal.SIGTERM):
     if pid is None or pid <= 0:
         return
@@ -52,6 +72,15 @@ def get_session():
                 return json.load(f)
     except Exception:
         pass
+    return None
+
+
+def running_runner_pid():
+    """PID of another UniFlow runner that is still running, else None."""
+    session = get_session() or {}
+    pid = session.get("runner_pid")
+    if pid and pid != os.getpid() and is_uniflow_process(pid):
+        return pid
     return None
 
 
@@ -104,13 +133,11 @@ def set_paused(paused):
 
 
 def send_command(cmd, runner_pid=None):
-    """Send command from widget to runner process."""
+    """Send a command (see COMMANDS) from the widget to the runner process."""
+    if cmd not in COMMANDS:
+        raise ValueError(f"Unknown command: {cmd}")
     ensure_dir()
-    cmd_data = {
-        "cmd": cmd,
-        "time": time.time(),
-    }
-    _atomic_write_json(COMMAND_FILE, cmd_data)
+    _atomic_write_json(COMMAND_FILE, {"cmd": cmd, "time": time.time()})
 
     target_pid = runner_pid
     if target_pid is None:
@@ -120,10 +147,10 @@ def send_command(cmd, runner_pid=None):
 
     if target_pid and is_process_alive(target_pid):
         try:
-            if cmd in ("toggle_pause", "pause", "resume") and hasattr(signal, "SIGUSR1"):
-                os.kill(target_pid, signal.SIGUSR1)
-            elif cmd == "quit" and hasattr(signal, "SIGTERM"):
+            if cmd == "quit":
                 os.kill(target_pid, signal.SIGTERM)
+            elif hasattr(signal, "SIGUSR1"):
+                os.kill(target_pid, signal.SIGUSR1)
         except Exception:
             pass
 
@@ -166,4 +193,3 @@ def _atomic_write_json(path, data):
                 os.remove(tmp_path)
         except Exception:
             pass
-
