@@ -151,65 +151,65 @@ def main():
                     time.sleep(0.05)
                     continue
 
-            word = keyboardInput.returnWord()
-            if word != lastWord:
-                lastWord = word
+                word = keyboardInput.returnWord()
+                if word != lastWord:
+                    lastWord = word
 
-            match = shortcutDetection.findShortcut(word, otherShortcuts=mathShortcuts.templates)
-            templateMatch = None
-            if match is None:
-                templateMatch = mathShortcuts.findTemplate(word, shortcutDetection.shortcuts)
+                match = shortcutDetection.findShortcut(word, otherShortcuts=mathShortcuts.templates)
+                templateMatch = None
+                if match is None:
+                    templateMatch = mathShortcuts.findTemplate(word, shortcutDetection.shortcuts)
 
-            pendingMatch = None
-            pendingTemplate = False
-            if match is None and templateMatch is None:
-                pendingMatch = shortcutDetection.findShortcut(
-                    word, otherShortcuts=mathShortcuts.templates, allowAmbiguous=True
-                )
-                if pendingMatch is None:
-                    pendingMatch = mathShortcuts.findTemplate(
-                        word, shortcutDetection.shortcuts, allowAmbiguous=True
+                pendingMatch = None
+                pendingTemplate = False
+                if match is None and templateMatch is None:
+                    pendingMatch = shortcutDetection.findShortcut(
+                        word, otherShortcuts=mathShortcuts.templates, allowAmbiguous=True
                     )
-                    pendingTemplate = pendingMatch is not None
+                    if pendingMatch is None:
+                        pendingMatch = mathShortcuts.findTemplate(
+                            word, shortcutDetection.shortcuts, allowAmbiguous=True
+                        )
+                        pendingTemplate = pendingMatch is not None
 
-            if pendingMatch is None:
-                pendingWord = None
-                pendingSince = None
-            elif word != pendingWord:
-                pendingWord = word
-                pendingSince = time.monotonic()
-            elif time.monotonic() - pendingSince >= 0.4:
-                if pendingTemplate:
-                    templateMatch = pendingMatch
-                else:
-                    match = pendingMatch
-                pendingWord = None
-                pendingSince = None
+                if pendingMatch is None:
+                    pendingWord = None
+                    pendingSince = None
+                elif word != pendingWord:
+                    pendingWord = word
+                    pendingSince = time.monotonic()
+                elif time.monotonic() - pendingSince >= 0.4:
+                    if pendingTemplate:
+                        templateMatch = pendingMatch
+                    else:
+                        match = pendingMatch
+                    pendingWord = None
+                    pendingSince = None
 
-            if match is not None:
-                shortcut, start, end = match
-                suffix = word[end:]
-                symbol = shortcutDetection.getSymbol(shortcut)
-                print(shortcut, "is a shortcut for", symbol)
-                deletingShortcut.deleteShortcut(shortcut + suffix)
-                writingValue.writeValue(symbol + suffix)
-                keyboardInput.setWord(suffix)
-
-            elif templateMatch is not None:
-                template, start, end = templateMatch
-                prefix = word[:start]
-                suffix = word[end:]
-                print(template, "is a math template")
-                if (template == "//pow" or template == "//_") and prefix:
-                    deletingShortcut.deleteShortcut(template + suffix)
+                if match is not None:
+                    shortcut, start, end = match
+                    suffix = word[end:]
+                    symbol = shortcutDetection.getSymbol(shortcut)
+                    print(shortcut, "is a shortcut for", symbol)
+                    deletingShortcut.deleteShortcut(shortcut + suffix)
+                    writingValue.writeValue(symbol + suffix)
                     keyboardInput.setWord(suffix)
-                    mathTyping.start(template, suffix, prefix=prefix)
-                else:
-                    deletingShortcut.deleteShortcut(template + suffix)
-                    keyboardInput.setWord(suffix)
-                    mathTyping.start(template, suffix)
 
-            time.sleep(0.05)
+                elif templateMatch is not None:
+                    template, start, end = templateMatch
+                    prefix = word[:start]
+                    suffix = word[end:]
+                    print(template, "is a math template")
+                    if (template == "//pow" or template == "//_") and prefix:
+                        deletingShortcut.deleteShortcut(template + suffix)
+                        keyboardInput.setWord(suffix)
+                        mathTyping.start(template, suffix, prefix=prefix)
+                    else:
+                        deletingShortcut.deleteShortcut(template + suffix)
+                        keyboardInput.setWord(suffix)
+                        mathTyping.start(template, suffix)
+
+                time.sleep(0.05)
         except KeyboardInterrupt:
             print("\n[UniFlow] Interrupted by user. Exiting...")
         finally:
