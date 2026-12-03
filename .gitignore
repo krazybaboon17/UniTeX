@@ -5,3 +5,5 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+# Personal shortcuts now live in ~/.uniflow/customShortcuts.txt
+customShortcuts.txt
