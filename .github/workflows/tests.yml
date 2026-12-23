@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.9", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check every file compiles
+        run: python -m compileall -q .
+      - name: Install test tools
+        run: python -m pip install pytest
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Import the macOS keyboard and menu bar modules
+        if: runner.os == 'macOS'
+        run: |
+          python -m pip install -r requirements.txt
+          python -c "import keyboardInput, mathTyping, widget, frontapp; print('imports ok')"

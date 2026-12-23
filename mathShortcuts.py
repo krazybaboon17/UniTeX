@@ -126,7 +126,7 @@ def finalText(name, boxes):
     return text
 
 
-def findTemplate(text, otherShortcuts=(), allowAmbiguous=False):
+def findTemplate(text, otherShortcuts=(), allowAmbiguous=False, skip=None):
     names = tuple(templates) + tuple(otherShortcuts)
     matches = []
     for template in templates:
@@ -137,6 +137,8 @@ def findTemplate(text, otherShortcuts=(), allowAmbiguous=False):
 
     matches.sort(key=lambda match: (match[0], -len(match[1])))
     for start, template in matches:
+        if skip is not None and skip(text, start):
+            continue
         typedTail = text[start:]
         if not allowAmbiguous and any(
             len(candidate) > len(typedTail) and candidate.startswith(typedTail)

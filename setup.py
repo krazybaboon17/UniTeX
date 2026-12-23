@@ -6,7 +6,9 @@ setup(
     description = "Auto-completing unicode text",
     
     author = "Saharsh Kaparthi, Bowen Li, Akhil Kora",
-    py_modules = ['keyboardInput', 'shortcutDetection', 'deletingShortcut', 'writingValue', 'mathShortcuts', 'mathTyping', 'runner', 'widget', 'ipc'],
+    py_modules = ['keyboardInput', 'shortcutDetection', 'deletingShortcut', 'writingValue', 'mathShortcuts', 'mathTyping', 'runner', 'widget', 'ipc',
+                  'config', 'matching', 'cheatsheet', 'frontapp', 'loginitem'],
+    python_requires='>=3.8',
     install_requires=['pynput>=1.7.6'],
 
     entry_points = {

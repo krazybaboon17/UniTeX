@@ -1,5 +1,10 @@
+import threading
+
 from pynput import keyboard
 import mathTyping
+
+# Set on every key press so the runner can sleep until there is something to do.
+activity = threading.Event()
 
 charList = []
 cursorPosition = 0
@@ -47,6 +52,12 @@ def set_paused_state(new_state, from_source="widget"):
             pass
 
 def onPress(key):
+    try:
+        _handlePress(key)
+    finally:
+        activity.set()
+
+def _handlePress(key):
     global cursorPosition
     global paused
     if key == keyboard.Key.esc:

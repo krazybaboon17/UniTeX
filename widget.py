@@ -8,6 +8,7 @@ A clean, minimal, native macOS floating widget:
 - Drag to reposition anywhere
 - Collapsed: 50x50 clean filleted square
 - Expanded: Minimalist status card with Pause/Resume toggle, Quit UniFlow, and terminal tip
+- Menu bar icon (∫) with Pause/Resume, shortcut list, Add Shortcut, Start at Login, Quit
 """
 
 import sys
@@ -16,6 +17,7 @@ import time
 import base64
 import subprocess
 import ipc
+import config
 
 try:
     # pyrefly: ignore[missing-import]
@@ -189,13 +191,13 @@ if AppKit:
                 # Action Guide Instructions
                 h1_font = AppKit.NSFont.systemFontOfSize_weight_(9.5, AppKit.NSFontWeightMedium)
                 h1_color = AppKit.NSColor.colorWithCalibratedRed_green_blue_alpha_(0.85, 0.85, 0.85, 1.0)
-                h1_text = "• Terminal: Press Esc to " + ("Pause" if not is_paused else "Resume")
+                h1_text = "• Press Esc to " + ("Pause" if not is_paused else "Resume")
                 AppKit.NSString.stringWithString_(h1_text).drawAtPoint_withAttributes_(
                     NSPoint(14, 46),
                     {AppKit.NSFontAttributeName: h1_font, AppKit.NSForegroundColorAttributeName: h1_color}
                 )
 
-                h2_text = "• Terminal: Press Ctrl + C to Quit"
+                h2_text = "• Menu bar \u222b \u2192 Quit UniFlow"
                 h2_color = AppKit.NSColor.colorWithCalibratedRed_green_blue_alpha_(0.85, 0.5, 0.5, 1.0)
                 AppKit.NSString.stringWithString_(h2_text).drawAtPoint_withAttributes_(
                     NSPoint(14, 28),
@@ -240,32 +242,159 @@ if AppKit:
             self.contentView().setNeedsDisplay_(True)
 
 
-class WidgetSyncController(NSObject):
-    def updateState_(self, timer):
-        if not hasattr(self, "view") or not self.view:
-            return
+    class WidgetSyncController(NSObject):
+        def updateState_(self, timer):
+            if not hasattr(self, "view") or not self.view:
+                return
 
-        # Check if parent runner process is still alive
-        if hasattr(self, "parent_pid") and self.parent_pid:
-            if not ipc.is_process_alive(self.parent_pid):
-                print("[UniFlow] Parent runner process terminated. Closing widget.")
-                try:
-                    self.view.window().close()
-                except Exception:
-                    pass
-                os._exit(0)
+            # Check if parent runner process is still alive
+            if hasattr(self, "parent_pid") and self.parent_pid:
+                if not ipc.is_process_alive(self.parent_pid):
+                    print("[UniFlow] Parent runner process terminated. Closing widget.")
+                    try:
+                        self.view.window().close()
+                    except Exception:
+                        pass
+                    os._exit(0)
 
-        # Sync paused state from session file
-        try:
-            session = ipc.get_session()
-            if session and "paused" in session:
-                remote_paused = session["paused"]
-                if self.last_paused != remote_paused or self.view.is_paused != remote_paused:
-                    self.last_paused = remote_paused
-                    self.view.is_paused = remote_paused
-                    self.view.setNeedsDisplay_(True)
-        except Exception:
-            pass
+            # Sync paused state from session file
+            try:
+                session = ipc.get_session()
+                if session and "paused" in session:
+                    remote_paused = session["paused"]
+                    if self.last_paused != remote_paused or self.view.is_paused != remote_paused:
+                        self.last_paused = remote_paused
+                        self.view.is_paused = remote_paused
+                        self.view.setNeedsDisplay_(True)
+                    if getattr(self, "menu_ctrl", None):
+                        self.menu_ctrl.refresh()
+            except Exception:
+                pass
+
+    class MenuBarController(NSObject):
+        """The ∫ icon in the menu bar and its menu."""
+
+        def setupWithWindow_(self, window):
+            self.window = window
+            bar = AppKit.NSStatusBar.systemStatusBar()
+            self.item = bar.statusItemWithLength_(AppKit.NSVariableStatusItemLength)
+            self.item.button().setTitle_("\u222b")
+            self.item.button().setToolTip_("UniFlow")
+
+            menu = AppKit.NSMenu.alloc().init()
+            menu.setAutoenablesItems_(False)
+            menu.setDelegate_(self)
+
+            def add(title, action, key=""):
+                it = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, action, key)
+                it.setTarget_(self)
+                menu.addItem_(it)
+                return it
+
+            self.status_item = add("UniFlow is active", None)
+            self.status_item.setEnabled_(False)
+            self.pause_item = add("Pause (Esc)", "togglePause:")
+            menu.addItem_(AppKit.NSMenuItem.separatorItem())
+            add("Show Shortcuts\u2026  (//?)", "showShortcuts:")
+            add("Add Shortcut\u2026", "addShortcut:")
+            add("Edit Shortcuts File\u2026", "editShortcuts:")
+            menu.addItem_(AppKit.NSMenuItem.separatorItem())
+            self.widget_item = add("Show Floating Widget", "toggleWidget:")
+            self.login_item = add("Start at Login", "toggleLogin:")
+            menu.addItem_(AppKit.NSMenuItem.separatorItem())
+            add("Quit UniFlow", "quit:", "q")
+            self.item.setMenu_(menu)
+            self.menu = menu
+            self.refresh()
+
+        def refresh(self):
+            paused = ipc.get_paused()
+            self.status_item.setTitle_("UniFlow is paused" if paused else "UniFlow is active")
+            self.pause_item.setTitle_("Resume (Esc)" if paused else "Pause (Esc)")
+            self.item.button().setAppearsDisabled_(paused)
+            self.widget_item.setState_(1 if config.load().get("show_widget", True) else 0)
+            try:
+                import loginitem
+                self.login_item.setEnabled_(loginitem.supported())
+                self.login_item.setState_(1 if loginitem.is_installed() else 0)
+            except Exception:
+                self.login_item.setEnabled_(False)
+
+        def menuWillOpen_(self, menu):
+            self.refresh()
+
+        def togglePause_(self, sender):
+            ipc.send_command("toggle_pause")
+
+        def showShortcuts_(self, sender):
+            import cheatsheet
+            cheatsheet.open_cheatsheet()
+
+        def editShortcuts_(self, sender):
+            import shortcutDetection
+            subprocess.Popen(["open", "-e", shortcutDetection.getShortcutsPath()])
+
+        def addShortcut_(self, sender):
+            import shortcutDetection
+            was_paused = ipc.get_paused()
+            if not was_paused:
+                ipc.send_command("pause")  # so typing in the dialog isn't expanded
+            try:
+                AppKit.NSApp.activateIgnoringOtherApps_(True)
+                alert = AppKit.NSAlert.alloc().init()
+                alert.setMessageText_("Add a shortcut")
+                alert.setInformativeText_("Example: //hbar \u2192 \u210f. Paste or type the replacement exactly as it should appear.")
+                alert.addButtonWithTitle_("Add")
+                alert.addButtonWithTitle_("Cancel")
+                box = AppKit.NSView.alloc().initWithFrame_(NSRect(NSPoint(0, 0), NSSize(280, 56)))
+                key_field = AppKit.NSTextField.alloc().initWithFrame_(NSRect(NSPoint(0, 30), NSSize(280, 24)))
+                key_field.setPlaceholderString_("Shortcut, e.g. //hbar")
+                value_field = AppKit.NSTextField.alloc().initWithFrame_(NSRect(NSPoint(0, 0), NSSize(280, 24)))
+                value_field.setPlaceholderString_("Replacement, e.g. \u210f")
+                box.addSubview_(key_field)
+                box.addSubview_(value_field)
+                alert.setAccessoryView_(box)
+                alert.window().setInitialFirstResponder_(key_field)
+                if alert.runModal() == AppKit.NSAlertFirstButtonReturn:
+                    key = str(key_field.stringValue()).strip()
+                    value = str(value_field.stringValue()).strip()
+                    if not key.startswith("//"):
+                        key = "//" + key.lstrip("/")
+                    try:
+                        shortcutDetection.addCustomShortcut(key, value)
+                        ipc.send_command("reload")
+                    except ValueError:
+                        err = AppKit.NSAlert.alloc().init()
+                        err.setMessageText_("Both the shortcut and the replacement are needed.")
+                        err.runModal()
+            finally:
+                if not was_paused:
+                    ipc.send_command("resume")
+
+        def toggleWidget_(self, sender):
+            show = not config.load().get("show_widget", True)
+            config.set_value("show_widget", show)
+            if show:
+                self.window.orderFrontRegardless()
+            else:
+                self.window.orderOut_(None)
+            self.refresh()
+
+        def toggleLogin_(self, sender):
+            import loginitem
+            try:
+                if loginitem.is_installed():
+                    loginitem.uninstall()
+                else:
+                    loginitem.install()
+            except Exception as e:
+                err = AppKit.NSAlert.alloc().init()
+                err.setMessageText_(f"Could not change Start at Login: {e}")
+                err.runModal()
+            self.refresh()
+
+        def quit_(self, sender):
+            ipc.send_command("quit")
 
 
 def run_standalone(parent_pid=None):
@@ -326,11 +455,16 @@ def run_standalone(parent_pid=None):
     sync_ctrl.parent_pid = parent_pid
     sync_ctrl.last_paused = view.is_paused
 
+    menu_ctrl = MenuBarController.alloc().init()
+    menu_ctrl.setupWithWindow_(window)
+    sync_ctrl.menu_ctrl = menu_ctrl
+
     NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
         0.1, sync_ctrl, "updateState:", None, True
     )
 
-    window.orderFrontRegardless()
+    if config.load().get("show_widget", True):
+        window.orderFrontRegardless()
     app.run()
 
 
